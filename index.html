@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>시화 생성·편집기 v3 — 프록시 권장 + 화면그대로 PDF</title>
+<style>
+  :root{ --ink:#0b1020; --muted:#607089; --paper:#fffdfa; --bg:#eef3ff; --panel:#ffffffcc; --accent:#6aa6ff; --good:#16a34a; --warn:#ef4444; --shadow:0 10px 28px rgba(2,6,23,.12); }
+  html,body{height:100%}
+  body{margin:0; background:linear-gradient(180deg,var(--bg),#f8fbff 55%,#ffffff); color:var(--ink); font-family:"Pretendard","Noto Sans KR",system-ui,-apple-system,Segoe UI,Roboto,Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+  .wrap{max-width:1180px; margin:32px auto; padding:0 16px}
+  .app{background:var(--paper); border-radius:24px; box-shadow:var(--shadow); overflow:hidden}
+  .toolbar{display:flex; gap:12px; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid #eaf0fb; background:#f9fbff; position:sticky; top:0; z-index:9}
+  .toolbar .title{font-weight:800}
+  .toolbar .actions{display:flex; gap:8px; flex-wrap:wrap}
+  button{appearance:none; border:1px solid #dbe3f1; background:#fff; padding:.6rem .9rem; border-radius:999px; font-weight:700; cursor:pointer}
+  button:hover{box-shadow:0 6px 18px rgba(0,0,0,.06)}
+  button:disabled{opacity:.5; cursor:not-allowed}
+  button.primary{background:linear-gradient(90deg,#8daaff,#ff8fd6); color:white; border:none}
+  .grid{display:grid; grid-template-columns:1.1fr .9fr; gap:20px; padding:20px}
+  .card{background:var(--panel); backdrop-filter:saturate(1.2) blur(6px); border:1px solid #e7ecf7; border-radius:18px; padding:16px}
+  .card h3{margin:.2rem 0 .6rem 0}
+  label{display:block; font-size:.95rem; color:var(--muted); margin:.4rem 0 .2rem}
+  input[type="text"], input[type="password"], textarea, select{width:100%; box-sizing:border-box; padding:12px 14px; border-radius:12px; border:1px solid #dbe3f1; font-size:1rem}
+  textarea{min-height:144px; resize:vertical; line-height:1.8}
+  .hint{color:var(--muted); font-size:.9rem}
+  .previewBox{position:relative; display:grid; place-items:center; height:460px; border-radius:16px; background:#f6f9ff; border:1px dashed #d6e1f6}
+  .corner{position:absolute; inset:auto 10px 10px auto; font-size:.85rem; color:var(--muted)}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+  .ask{display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid #e7ecf7; border-radius:12px; background:#fff}
+  .ask b{color:#0a8a43}
+
+  .book{display:none; padding:0 20px 20px}
+  .sheet{display:grid; grid-template-columns:1.05fr .95fr; gap:28px; background:#fff; border:1px solid #e7ecf7; border-radius:18px; padding:28px;}
+  .poemPage{display:flex; align-items:center; justify-content:center; min-height:720px;}
+  .poemBlock{width:100%; max-width:560px;}
+  .poemTitle{font-family:"HCR Batang","함초롱바탕","Apple SD Gothic Neo","Malgun Gothic","Noto Serif KR",serif; font-weight:800; margin:.2rem 0 1.2rem 0}
+  .poemBody{white-space:pre-wrap; word-break:keep-all; font-family:"HCR Batang","함초롱바탕","Apple SD Gothic Neo","Malgun Gothic","Noto Serif KR",serif; line-height:1.9}
+  .artPage{display:flex; align-items:center; justify-content:center; background:#fbfdff; border-radius:12px; min-height:720px; overflow:hidden}
+  .printBar{display:flex; gap:8px; justify-content:flex-end; margin-top:12px}
+  .artPage img{max-width:100%; height:auto; display:block}
+
+  @media print{
+    body.print-screen .toolbar{display:none}
+    body.print-screen .builder{display:none}
+    body.print-screen .book{display:block}
+    body.print-screen .sheet{border:none; border-radius:0; page-break-after:auto; min-height:auto; padding:14mm;}
+    body.print-screen .printBar{display:none}
+
+    body.print-classic .toolbar{display:none}
+    body.print-classic .builder{display:none}
+    body.print-classic .book{display:block}
+    body.print-classic .sheet{border:none; border-radius:0; page-break-after:always; min-height:27.7cm; padding:2.2cm; grid-template-columns:1.06fr .94fr}
+    body.print-classic .printBar{display:none}
+  }
+  @page{ size: A4 landscape; margin: 12mm }
+
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace; font-size:.9rem; background:#f6f7fb; padding:.3rem .45rem; border-radius:6px}
+  details{margin-top:12px}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="app" role="application" aria-label="시화 생성·편집기 v3">
+      <div class="toolbar">
+        <div class="title">시화 생성·편집기 v3</div>
+        <div class="actions">
+          <button id="toBook" class="primary" disabled>시화 만들기</button>
+          <button id="pdfScreen">PDF(화면 그대로)</button>
+          <button id="pdfClassic">PDF(인쇄모드)</button>
+        </div>
+      </div>
+
+      <div class="grid builder">
+        <div class="card">
+          <h3>① 시 입력</h3>
+          <label for="title">제목</label>
+          <input id="title" type="text" placeholder="예) 웃음꽃" value="웃음꽃"/>
+          <label for="body">내용</label>
+          <textarea id="body" placeholder="행 단위로 자유롭게 적어주세요">봄에는 복숭아꽃
+여름에는 연꽃
+가을에는 국화
+
+지금은 활짝 핀
+웃음꽃</textarea>
+          <div class="row" style="margin-top:10px">
+            <button id="genBtn" class="primary">(내장) 이미지 생성</button>
+            <div class="hint">키워드(복숭아꽃/연꽃/국화/웃음/봄/여름/가을)를 감지해 어울리는 <b>SVG</b> 시화를 만듭니다.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>② 시화 미리보기</h3>
+          <div id="artBox" class="previewBox" aria-live="polite">
+            <div class="hint">여기에 생성된 시화가 나타납니다</div>
+            <span class="corner" id="variationTag"></span>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <div class="ask" id="askBox" style="display:none">
+              <span>생성된 이미지가 <b>마음에 드십니까?</b></span>
+              <button id="likeBtn">마음에 들어요</button>
+              <button id="regenBtn">다시 생성</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>③ AI로 시화 생성(권장: 프록시 사용)</h3>
+          <div class="row">
+            <div style="flex:1 1 200px">
+              <label for="style">스타일</label>
+              <select id="style">
+                <option value="수채화">수채화</option>
+                <option value="파스텔 일러스트">파스텔 일러스트</option>
+                <option value="벡터 플랫 디자인">벡터 플랫 디자인</option>
+                <option value="한국 수묵담채">한국 수묵담채</option>
+                <option value="종이 콜라주">종이 콜라주</option>
+              </select>
+            </div>
+            <div style="flex:2 1 360px">
+              <label for="proxy">프록시 엔드포인트 URL (권장)</label>
+              <input id="proxy" type="text" placeholder="예) https://your-domain.com/api/openai-image"/>
+            </div>
+            <div style="flex:2 1 320px">
+              <label for="apiKey">OpenAI API 키 (직접 호출 시에만)</label>
+              <input id="apiKey" type="password" placeholder="직접 호출은 CORS로 실패할 수 있습니다"/>
+            </div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button id="aiBtn">AI로 생성</button>
+            <div class="hint">프록시 URL을 넣으면 서버에서 키를 사용해 안전하게 생성합니다. 비워두고 키만 넣으면 브라우저가 직접 호출(종종 <b>Failed to fetch</b>)합니다.</div>
+          </div>
+
+          <details>
+            <summary>프록시(서버) 예시 코드 보기 — Cloudflare Workers</summary>
+            <pre><code>export default {
+  async fetch(req, env) {
+    if (req.method === 'OPTIONS') {
+      return new Response(null, {headers: cors('*')});
+    }
+    if (req.method !== 'POST') return new Response('Only POST', {status:405});
+    const {prompt, size='1024x1024', model='gpt-image-1'} = await req.json();
+    const r = await fetch('https://api.openai.com/v1/images', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${env.OPENAI_API_KEY}` },
+      body: JSON.stringify({model, prompt, size, response_format:'b64_json'})
+    });
+    const j = await r.json();
+    const b64 = j?.data?.[0]?.b64_json;
+    return new Response(JSON.stringify({dataUrl: `data:image/png;base64,${b64}` }), {headers: cors('*')});
+  }
+}
+function cors(origin){ return {
+  'Access-Control-Allow-Origin': origin,
+  'Access-Control-Allow-Methods': 'POST,OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type'
+}; }</code></pre>
+          </details>
+          <details>
+            <summary>프록시(서버) 예시 코드 보기 — Node/Express</summary>
+            <pre><code>import express from 'express';
+import fetch from 'node-fetch';
+const app = express(); app.use(express.json());
+app.post('/api/openai-image', async (req,res) => {
+  const {prompt, size='1024x1024', model='gpt-image-1'} = req.body;
+  const r = await fetch('https://api.openai.com/v1/images', {
+    method:'POST', headers:{'Content-Type':'application/json', 'Authorization':`Bearer ${process.env.OPENAI_API_KEY}`},
+    body: JSON.stringify({model, prompt, size, response_format:'b64_json'})
+  });
+  const j = await r.json(); const b64 = j?.data?.[0]?.b64_json;
+  res.set('Access-Control-Allow-Origin','*'); res.json({dataUrl:`data:image/png;base64,${b64}`});
+}); app.listen(8787);</code></pre>
+          </details>
+        </div>
+      </div>
+
+      <div class="book" id="book">
+        <div class="sheet">
+          <div class="poemPage">
+            <div class="poemBlock">
+              <div id="poemTitle" class="poemTitle">웃음꽃</div>
+              <div id="poemBody" class="poemBody">봄에는 복숭아꽃\n여름에는 연꽃\n가을에는 국화\n\n지금은 활짝 핀\n웃음꽃</div>
+            </div>
+          </div>
+          <div class="artPage"><div id="chosenArt"></div></div>
+        </div>
+        <div class="printBar">
+          <button onclick="window.print()" class="primary">바로 인쇄</button>
+          <button id="backBtn">뒤로 가기</button>
+          <a id="savePng" download="시화.png"><button>시화 PNG 저장</button></a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+  const $ = (q)=>document.querySelector(q);
+  const artBox = $('#artBox'); const variationTag = $('#variationTag'); const askBox = $('#askBox');
+  const btnGen = $('#genBtn'); const btnRegen = $('#regenBtn'); const btnLike = $('#likeBtn');
+  const btnToBook = $('#toBook'); const btnPdfScreen = $('#pdfScreen'); const btnPdfClassic = $('#pdfClassic');
+  const book = $('#book'); const backBtn = $('#backBtn'); const savePng = $('#savePng');
+  const titleEl = $('#title'); const bodyEl = $('#body'); const apiKeyEl = $('#apiKey'); const styleEl = $('#style'); const proxyEl = $('#proxy');
+  const aiBtn = $('#aiBtn');
+
+  let lastGraphic = null; let seed = Math.floor(Math.random()*1e6);
+  function rand(n){ return Math.sin(seed++)*10000 % 1 * n } function hasAny(text, arr){ return arr.some(k=>text.includes(k)); }
+  function gentleHash(s){ let h = 0; for(const c of s) h = (h*131 + c.charCodeAt(0))>>>0; return h; }
+
+  function svgWrap(inner, bg){ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="100%" height="100%"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${bg[0]}"/><stop offset="100%" stop-color="${bg[1]}"/></linearGradient><filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter></defs><rect width="1200" height="800" fill="url(#bg)"/>${inner}</svg>`; }
+  function springPeach(){ let petals=''; for(let i=0;i<18;i++){ const x=160+ i*50 + rand(40)-20, y=260 + (Math.sin(i*.6)*30) + rand(12)-6; petals+=`<g transform="translate(${x},${y})"><g fill="#ffc2d8" stroke="#ff8ab5" stroke-width="2"><circle r="18"/><circle r="10" transform="translate(22,-8)"/><circle r="10" transform="translate(-18,-10)"/></g><circle r="3" fill="#f7ad4a"/></g>`;} const branch = `<path d="M60,600 C260,580 420,460 680,440 C880,426 1000,380 1120,320" fill="none" stroke="#7b4b2b" stroke-width="16" stroke-linecap="round"/>`; return svgWrap(`<g>${branch}${petals}</g>`, ['#ffffff','#ffeaf2']); }
+  function summerLotus(){ let lotus=''; const centers=[[380,470],[620,520],[820,500]]; centers.forEach(([cx,cy],i)=>{ const s=1+(i*.15); lotus+=`<g transform="translate(${cx},${cy}) scale(${s})"><ellipse rx="140" ry="42" fill="#7aca8b" opacity=".9"/><g fill="#ffc1dd" stroke="#ff8cc3" stroke-width="2"><ellipse rx="14" ry="48"/><ellipse rx="14" ry="48" transform="rotate(22)"/><ellipse rx="14" ry="48" transform="rotate(-22)"/><ellipse rx="12" ry="36" transform="rotate(45)"/><ellipse rx="12" ry="36" transform="rotate(-45)"/></g><circle r="12" fill="#ffd86b"/></g>`; }); const water = `<g stroke="#a7d9ec" stroke-width="3" fill="none" opacity=".7"><path d="M80,620 q160,-40 320,0 t320,0 t320,0"/><path d="M60,660 q180,-36 360,0 t360,0"/></g>`; return svgWrap(`<rect x="0" y="420" width="1200" height="380" fill="#cbf1ff"/>${water}${lotus}`, ['#e9fbff','#d5f5ff']); }
+  function autumnChrys(){ function flower(x,y){ let p=''; for(let a=0;a<180;a+=20){ p+=`<ellipse rx="12" ry="62" transform="translate(${x},${y}) rotate(${a})"/>`; } return `<g fill="#ffd38c" stroke="#f5b14e" stroke-width="2" filter="url(#soft)">${p}<circle cx="${x}" cy="${y}" r="16" fill="#f5b14e"/></g>`; } const field = flower(520,360)+flower(720,420)+flower(620,280); const stems = `<path d="M600,680 q-20,-160 0,-320" stroke="#5ea064" stroke-width="10" fill="none"/><path d="M720,680 q20,-180 0,-340" stroke="#5ea064" stroke-width="10" fill="none"/>`; return svgWrap(`${stems}${field}`, ['#fff7ec','#ffeeda']); }
+  function smileGarden(){ function flower(x,y,r){ return `<g transform=\"translate(${x},${y})\"><circle r=\"${r}\" fill=\"#ffe57a\" stroke=\"#f5c34d\"/><g fill=\"#ff9cc6\" stroke=\"#f576a6\"><ellipse rx=\"${r*0.5}\" ry=\"${r*1.2}\" transform=\"rotate(0) translate(0,-${r*1.6})\"/><ellipse rx=\"${r*0.5}\" ry=\"${r*1.2}\" transform=\"rotate(45) translate(0,-${r*1.6})\"/><ellipse rx=\"${r*0.5}\" ry=\"${r*1.2}\" transform=\"rotate(90) translate(0,-${r*1.6})\"/><ellipse rx=\"${r*0.5}\" ry=\"${r*1.2}\" transform=\"rotate(135) translate(0,-${r*1.6})\"/></g><path d=\"M-${r*0.5},${-r*0.15} q${r*0.5},${r*0.6} ${r},0\" stroke=\"#f5a64d\" stroke-width=\"${Math.max(2,r*.1)}\" fill=\"none\"/></g>` } let flowers=''; for(let i=0;i<8;i++){ const x=150+i*120+Math.sin(i)*6, y=560+Math.sin(i*.7)*12, r=16+(i%3)*6; flowers+=`<path d=\"M${x},${y} v-${120 + (i%3)*20}\" stroke=\"#78b878\" stroke-width=\"6\"/>`+flower(x, y-(120+(i%3)*20), 18+(i%3)*5); } return svgWrap(`<rect x=\"0\" y=\"620\" width=\"1200\" height=\"180\" fill=\"#c9f2c9\"/>${flowers}`, ['#fff3f8','#ffe6f1']); }
+  function abstractPetals(){ let blobs=''; for(let i=0;i<24;i++){ const x=80+i*46, y=160+(i%6)*84, rx=30+((i*13)%40), ry=10+((i*17)%24), r=(i*20)%360; blobs+=`<ellipse cx=\"${x}\" cy=\"${y}\" rx=\"${rx}\" ry=\"${ry}\" transform=\"rotate(${r} ${x} ${y})\" fill=\"hsl(${(i*20)%360} 90% 85%)\" />`; } return svgWrap(`<g filter=\"url(#soft)\">${blobs}</g>`, ['#ffffff','#f5fbff']); }
+  function pickArt(text){ text=text.replace(/\s+/g,''); if(text.match(/복숭아|복숭아꽃|봄/)) return springPeach(); if(text.match(/연꽃|\b연\b|여름/)) return summerLotus(); if(text.match(/국화|가을/)) return autumnChrys(); if(text.match(/웃음|미소|웃음꽃|활짝/)) return smileGarden(); return abstractPetals(); }
+
+  function showGraphic(graphic){ if(graphic.kind==='svg'){ artBox.innerHTML = graphic.html; } else if(graphic.kind==='img'){ artBox.innerHTML = `<img alt="시화 이미지" src="${graphic.dataUrl}"/>`; } askBox.style.display='flex'; variationTag.textContent = `ver #${(seed%1000).toString().padStart(3,'0')}`; lastGraphic = graphic; }
+  function generateLocal(){ seed = gentleHash(titleEl.value + '|' + bodyEl.value + '|' + Math.random()); const svg = pickArt((titleEl.value + '\n' + bodyEl.value)); showGraphic({kind:'svg', html: svg}); }
+
+  function buildPrompt(){ const title = titleEl.value.trim(); const poem = bodyEl.value.trim(); const style = styleEl.value; return `한국 시집 표지를 위한 ${style} 시화 일러스트. 시 제목: "${title}". 시의 주제와 정서를 시각화. 과한 텍스트는 없이 심플하고 인쇄 친화적 구도. 한국 초등학생도 좋아할 따뜻한 감성. 요소 키워드: ${poem.replace(/\n/g, ' / ')}.`; }
+
+  async function generateAI(){
+    const proxy = proxyEl.value.trim(); const prompt = buildPrompt();
+    try{
+      aiBtn.disabled = true; aiBtn.textContent = '생성 중…';
+      if(proxy){
+        // 서버 프록시로 안전하게 호출
+        const r = await fetch(proxy, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({prompt, size:'1024x1024', model:'gpt-image-1'}) });
+        if(!r.ok) throw new Error('프록시 오류: '+await r.text());
+        const j = await r.json();
+        if(j.dataUrl) return showGraphic({kind:'img', dataUrl: j.dataUrl});
+        if(j.data && j.data[0] && j.data[0].b64_json){ return showGraphic({kind:'img', dataUrl: 'data:image/png;base64,'+j.data[0].b64_json}); }
+        throw new Error('프록시 응답 형식을 인식하지 못했습니다.');
+      }
+      // 프록시가 없으면 브라우저에서 직접 — CORS로 자주 실패
+      const key = apiKeyEl.value.trim(); if(!key) throw new Error('API 키가 없습니다. 프록시 사용을 권장합니다.');
+      const r = await fetch('https://api.openai.com/v1/images', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+key }, body: JSON.stringify({ model:'gpt-image-1', prompt, size:'1024x1024', response_format:'b64_json' }) });
+      if(!r.ok) throw new Error('API 오류: '+await r.text());
+      const data = await r.json(); const b64 = data?.data?.[0]?.b64_json; if(!b64) throw new Error('응답에 이미지 데이터가 없습니다.');
+      showGraphic({kind:'img', dataUrl: 'data:image/png;base64,'+b64});
+    }catch(err){
+      const msg = (err?.message||'')
+      if(msg.includes('Failed to fetch')){
+        alert('생성 실패: 브라우저에서 직접 호출은 CORS/네트워크 정책으로 차단될 수 있습니다.\n\n해결: 상단 ③ 영역의 "프록시 엔드포인트 URL"에 본문에 제공한 서버 주소를 넣어 사용하세요.');
+      }else{
+        alert('생성 실패: '+msg);
+      }
+    }finally{ aiBtn.disabled = false; aiBtn.textContent = 'AI로 생성'; }
+  }
+
+  function toBook(){ if(!lastGraphic){ alert('먼저 이미지를 생성해 주세요.'); return; } $('#poemTitle').textContent = titleEl.value.trim() || '제목 없음'; $('#poemBody').textContent = (bodyEl.value.trim() || '').replace(/\n/g, '\n'); const artHost = $('#chosenArt'); artHost.innerHTML = ''; if(lastGraphic.kind==='svg'){ artHost.innerHTML = lastGraphic.html; } else if(lastGraphic.kind==='img'){ const im = new Image(); im.alt='시화 이미지'; im.src = lastGraphic.dataUrl; im.style.maxWidth='100%'; artHost.appendChild(im); } document.querySelector('.builder').style.display='none'; book.style.display='block'; autoFitPoem(); preparePNG(); }
+  function backToEdit(){ book.style.display='none'; document.querySelector('.builder').style.display='grid'; }
+
+  function autoFitPoem(){ const title = $('#poemTitle'); const body = $('#poemBody'); let t = 46, b = 28; title.style.fontSize=t+'px'; body.style.fontSize=b+'px'; const container = title.parentElement.parentElement; function tooTall(){ return container.scrollHeight > container.clientHeight; } let steps=0; while(tooTall() && steps<60){ t=Math.max(22,t-1); b=Math.max(16,b-1); title.style.fontSize=t+'px'; body.style.fontSize=b+'px'; steps++; } }
+
+  function preparePNG(){ const artEl = $('#chosenArt'); const svgEl = artEl.querySelector('svg'); if(svgEl){ const svgBlob = new Blob([new XMLSerializer().serializeToString(svgEl)], {type:'image/svg+xml'}); const url = URL.createObjectURL(svgBlob); const img = new Image(); img.onload = ()=>{ const c = document.createElement('canvas'); c.width=1200; c.height=800; const ctx = c.getContext('2d'); ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,1200,800); ctx.drawImage(img,0,0); URL.revokeObjectURL(url); savePng.href = c.toDataURL('image/png'); }; img.src = url; return; } const imgEl = artEl.querySelector('img'); if(imgEl && imgEl.src.startsWith('data:image/')){ savePng.href = imgEl.src; } }
+
+  function pdfScreen(){ document.body.classList.remove('print-classic'); document.body.classList.add('print-screen'); window.print(); setTimeout(()=>document.body.classList.remove('print-screen'), 500); }
+  function pdfClassic(){ document.body.classList.remove('print-screen'); document.body.classList.add('print-classic'); window.print(); setTimeout(()=>document.body.classList.remove('print-classic'), 500); }
+
+  btnGen.addEventListener('click', generateLocal); btnRegen && btnRegen.addEventListener('click', generateLocal); btnLike && btnLike.addEventListener('click', ()=>{ btnToBook.disabled=false; }); btnToBook.addEventListener('click', toBook); btnPdfScreen.addEventListener('click', pdfScreen); btnPdfClassic.addEventListener('click', pdfClassic); backBtn && backBtn.addEventListener('click', backToEdit); aiBtn.addEventListener('click', generateAI);
+
+  generateLocal();
+</script>
+</body>
+</html>
